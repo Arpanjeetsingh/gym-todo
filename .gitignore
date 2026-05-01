@@ -30,8 +30,15 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# local env files / secrets — NEVER commit
+.env
+.env.*
+!.env.example
+key.env
+*.key.bak
+
+# Claude Code session data (per-machine, not for repo)
+.claude/
 
 # typescript
 *.tsbuildinfo

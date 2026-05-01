@@ -18,6 +18,14 @@ const MAPPING = {
   'paperplane.fill': 'send',
   'chevron.left.forwardslash.chevron.right': 'code',
   'chevron.right': 'chevron-right',
+  // GYM Todo additions
+  'flame.fill': 'local-fire-department',
+  'figure.walk': 'directions-run',
+  'chart.bar.fill': 'bar-chart',
+  'person.fill': 'person',
+  'checkmark.circle.fill': 'check-circle',
+  'plus.circle.fill': 'add-circle',
+  'calendar': 'calendar-today',
 } as IconMapping;
 
 /**
