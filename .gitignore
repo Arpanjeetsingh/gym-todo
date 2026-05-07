@@ -40,6 +40,9 @@ key.env
 # Claude Code session data (per-machine, not for repo)
 .claude/
 
+# v0.app design reference files — kept locally only
+V0_Files/
+
 # typescript
 *.tsbuildinfo
 

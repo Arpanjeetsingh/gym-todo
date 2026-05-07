@@ -1,18 +1,18 @@
 import React, { useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { Check } from 'lucide-react-native';
 
+import { GradientButton } from '@/src/components/GradientButton';
 import { signIn, signUp } from '@/src/db/auth';
 import { isSupabaseConfigured } from '@/src/db/supabase';
 
@@ -35,21 +35,19 @@ export default function AuthScreen() {
     }
     setSubmitting(true);
     try {
-      const result = mode === 'sign-in'
-        ? await signIn(email.trim(), password)
-        : await signUp(email.trim(), password);
+      const result =
+        mode === 'sign-in'
+          ? await signIn(email.trim(), password)
+          : await signUp(email.trim(), password);
       if (!result.ok) {
         setError(result.error ?? 'Unknown error');
         return;
       }
       if (mode === 'sign-up') {
-        setInfo(
-          'Account created. If email confirmation is on in your Supabase project, check your inbox before signing in.'
-        );
+        setInfo('Account created — sign in below.');
         setMode('sign-in');
         setPassword('');
       } else {
-        // signed in — onAuthChange in AppState will pick it up
         router.back();
       }
     } finally {
@@ -57,85 +55,107 @@ export default function AuthScreen() {
     }
   };
 
+  const isSignIn = mode === 'sign-in';
+
   return (
-    <SafeAreaView style={styles.safe} edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-bg" edges={['bottom']}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <Text style={styles.h1}>{mode === 'sign-in' ? 'Sign in' : 'Create account'}</Text>
-          <Text style={styles.sub}>
-            Cloud sync, cross-device. Optional — the app works locally without an account.
+        <ScrollView
+          contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled">
+          {/* Header */}
+          <Text className="text-ink text-4xl font-extrabold tracking-tight">
+            {isSignIn ? 'Welcome back' : 'Create account'}
+          </Text>
+          <Text className="text-ink-muted text-base mt-2 mb-6">
+            {isSignIn
+              ? 'Sign in to sync your plan across devices.'
+              : 'Cloud sync, cross-device. Optional — the app works locally without an account.'}
           </Text>
 
+          {/* Supabase not configured warning */}
           {!isSupabaseConfigured && (
-            <View style={styles.warningBox}>
-              <Text style={styles.warningTitle}>Supabase not configured</Text>
-              <Text style={styles.warningText}>
+            <View className="rounded-2xl border border-yellow-700/40 bg-yellow-900/20 p-4 mb-4">
+              <Text className="text-yellow-200 font-bold mb-1">Supabase not configured</Text>
+              <Text className="text-yellow-100/80 text-xs leading-5">
                 Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in .env, then restart the dev server.
               </Text>
             </View>
           )}
 
-          <Text style={styles.label}>Email</Text>
+          {/* Info success card */}
+          {info && (
+            <View className="flex-row items-center gap-3 p-4 rounded-2xl bg-success/10 border border-success/30 mb-4">
+              <View className="w-6 h-6 rounded-full bg-success/20 items-center justify-center">
+                <Check color="#22c55e" size={14} />
+              </View>
+              <Text className="text-success text-sm font-semibold flex-1">{info}</Text>
+            </View>
+          )}
+
+          {/* Email input */}
+          <Text className="text-ink-faint text-[11px] font-semibold uppercase tracking-wider mb-2">
+            Email
+          </Text>
           <TextInput
-            style={styles.input}
+            className="h-14 px-4 rounded-xl bg-bg-card border border-border-subtle text-ink text-base font-medium"
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
             autoCapitalize="none"
             autoComplete="email"
             placeholder="you@example.com"
-            placeholderTextColor="#566"
+            placeholderTextColor="#4b5c70"
           />
 
-          <Text style={styles.label}>Password</Text>
+          {/* Password input */}
+          <Text className="text-ink-faint text-[11px] font-semibold uppercase tracking-wider mb-2 mt-4">
+            Password
+          </Text>
           <TextInput
-            style={styles.input}
+            className="h-14 px-4 rounded-xl bg-bg-card border border-border-subtle text-ink text-base font-medium"
             value={password}
             onChangeText={setPassword}
             secureTextEntry
             autoCapitalize="none"
-            autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
-            placeholder="at least 6 characters"
-            placeholderTextColor="#566"
+            autoComplete={isSignIn ? 'current-password' : 'new-password'}
+            placeholder="••••••••"
+            placeholderTextColor="#4b5c70"
           />
 
+          {/* Error */}
           {error && (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{error}</Text>
-            </View>
-          )}
-          {info && (
-            <View style={styles.infoBox}>
-              <Text style={styles.infoText}>{info}</Text>
+            <View className="rounded-2xl border border-danger/40 bg-danger/10 p-3 mt-4">
+              <Text className="text-danger/90 text-sm">{error}</Text>
             </View>
           )}
 
-          <Pressable
-            style={[styles.submitBtn, submitting && styles.submitBtnDisabled]}
-            onPress={handleSubmit}
-            disabled={submitting || !isSupabaseConfigured}>
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.submitBtnText}>
-                {mode === 'sign-in' ? 'Sign in' : 'Create account'}
-              </Text>
-            )}
-          </Pressable>
+          {/* Submit */}
+          <View className="mt-6">
+            <GradientButton
+              label={isSignIn ? 'Sign in' : 'Create account'}
+              loading={submitting}
+              loadingLabel={isSignIn ? 'Signing in…' : 'Creating account…'}
+              onPress={handleSubmit}
+              disabled={!isSupabaseConfigured}
+            />
+          </View>
 
+          {/* Mode switch */}
           <Pressable
-            style={styles.switchBtn}
             onPress={() => {
               setMode((m) => (m === 'sign-in' ? 'sign-up' : 'sign-in'));
               setError(null);
               setInfo(null);
-            }}>
-            <Text style={styles.switchText}>
-              {mode === 'sign-in'
-                ? "No account yet? Create one."
-                : 'Have an account? Sign in.'}
+            }}
+            className="mt-4 py-3 items-center">
+            <Text className="text-ink-dim text-sm">
+              {isSignIn ? 'No account yet? ' : 'Have an account? '}
+              <Text className="text-teal-end font-semibold">
+                {isSignIn ? 'Create one.' : 'Sign in.'}
+              </Text>
             </Text>
           </Pressable>
         </ScrollView>
@@ -143,58 +163,3 @@ export default function AuthScreen() {
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#0b1220' },
-  scroll: { padding: 24 },
-  h1: { color: '#fff', fontSize: 28, fontWeight: '700' },
-  sub: { color: '#9ab', fontSize: 14, marginTop: 4, marginBottom: 16, lineHeight: 20 },
-  label: { color: '#9ab', fontSize: 12, marginBottom: 6, marginTop: 12, letterSpacing: 0.5 },
-  input: {
-    backgroundColor: '#1a2a40',
-    color: '#fff',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    fontSize: 15,
-  },
-  submitBtn: {
-    marginTop: 24,
-    backgroundColor: '#0a7ea4',
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  submitBtnDisabled: { opacity: 0.6 },
-  submitBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  switchBtn: { marginTop: 12, paddingVertical: 12, alignItems: 'center' },
-  switchText: { color: '#9ab', fontSize: 13, fontWeight: '500' },
-  errorBox: {
-    marginTop: 12,
-    backgroundColor: '#3a1818',
-    padding: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#a33',
-  },
-  errorText: { color: '#ffd6d6', fontSize: 13 },
-  infoBox: {
-    marginTop: 12,
-    backgroundColor: '#18331f',
-    padding: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#2a8a4a',
-  },
-  infoText: { color: '#bff5cc', fontSize: 13 },
-  warningBox: {
-    marginBottom: 12,
-    backgroundColor: '#3a2818',
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#a73',
-  },
-  warningTitle: { color: '#ffe4b3', fontWeight: '700', marginBottom: 4 },
-  warningText: { color: '#fff0d6', fontSize: 13, lineHeight: 18 },
-});

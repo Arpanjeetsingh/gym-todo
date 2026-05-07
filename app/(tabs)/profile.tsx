@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View, Pressable } from 'react-native';
+import { Alert, Platform, ScrollView, Text, TextInput, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { LogOut, Bell } from 'lucide-react-native';
 
+import { OutlineButton } from '@/src/components/GradientButton';
 import { signOut } from '@/src/db/auth';
 import { fireTestNotification } from '@/src/notifications/scheduler';
 import { useAppState } from '@/src/state/AppState';
@@ -41,11 +44,12 @@ export default function ProfileScreen() {
   const formatTime = (h: number, m: number) =>
     `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 
-  const handleToggle = async (enabled: boolean) => {
+  const handleToggleReminders = async () => {
+    const next = !notificationSettings.enabled;
     setSavingNotif(true);
     try {
-      const result = await updateNotificationSettings({ enabled });
-      if (enabled) {
+      const result = await updateNotificationSettings({ enabled: next });
+      if (next) {
         Alert.alert(
           'Reminders enabled',
           result.scheduledCount > 0
@@ -75,279 +79,249 @@ export default function ProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.h1}>Profile</Text>
-        <Text style={styles.sub}>
-          Be honest. The plan is built around your *real* schedule, not your aspirational one.
+    <SafeAreaView className="flex-1 bg-bg" edges={['top']}>
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
+        <Text className="text-ink text-5xl font-extrabold tracking-tight mb-6">Profile</Text>
+
+        {/* Account card */}
+        <View className="bg-bg-card border border-border-subtle/50 rounded-2xl p-4 flex-row items-center justify-between">
+          {user ? (
+            <>
+              <View className="flex-1 mr-3">
+                <Text className="text-ink text-sm font-semibold" numberOfLines={1}>
+                  {user.email}
+                </Text>
+                <Text className="text-ink-dim text-xs mt-0.5">Signed in</Text>
+              </View>
+              <Pressable
+                onPress={handleSignOut}
+                className="flex-row items-center gap-2 active:opacity-60">
+                <LogOut color="#f87171" size={16} />
+                <Text className="text-danger text-sm font-semibold">Sign out</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <View className="flex-1 mr-3">
+                <Text className="text-ink text-sm font-semibold">Not signed in</Text>
+                <Text className="text-ink-dim text-xs mt-0.5">Local-only mode</Text>
+              </View>
+              <Pressable onPress={() => router.push('/auth')} className="active:opacity-60">
+                <Text className="text-teal-end text-sm font-semibold">Sign in</Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+
+        <Text className="text-ink-muted text-sm leading-5 mt-4 mb-1">
+          Be honest. The plan is built around your real schedule.
         </Text>
 
-        <View style={styles.section}>
-          <Text style={styles.label}>Experience level</Text>
-          <View style={styles.row}>
-            {EXPERIENCE_OPTIONS.map((opt) => (
-              <Pressable
-                key={opt}
-                onPress={() => updateProfile({ experience: opt })}
-                style={[styles.chip, profile.experience === opt && styles.chipActive]}>
-                <Text
-                  style={[
-                    styles.chipText,
-                    profile.experience === opt && styles.chipTextActive,
-                  ]}>
-                  {opt}
-                </Text>
-              </Pressable>
+        {/* Experience level */}
+        <Section label="Experience level">
+          <View className="flex-row gap-2">
+            {EXPERIENCE_OPTIONS.map((level) => (
+              <Chip
+                key={level}
+                label={level}
+                active={profile.experience === level}
+                onPress={() => updateProfile({ experience: level })}
+                fullWidth
+                capitalize
+              />
             ))}
           </View>
-        </View>
+        </Section>
 
-        <View style={styles.section}>
-          <Text style={styles.label}>Days per week (realistic)</Text>
-          <View style={styles.row}>
-            {DAYS_PER_WEEK_OPTIONS.map((d) => (
-              <Pressable
-                key={d}
-                onPress={() => updateProfile({ daysPerWeek: d })}
-                style={[styles.chip, profile.daysPerWeek === d && styles.chipActive]}>
-                <Text
-                  style={[
-                    styles.chipText,
-                    profile.daysPerWeek === d && styles.chipTextActive,
-                  ]}>
-                  {d}
-                </Text>
-              </Pressable>
+        {/* Days per week */}
+        <Section label="Days per week">
+          <View className="flex-row gap-2">
+            {DAYS_PER_WEEK_OPTIONS.map((days) => (
+              <Chip
+                key={days}
+                label={String(days)}
+                active={profile.daysPerWeek === days}
+                onPress={() => updateProfile({ daysPerWeek: days })}
+                fullWidth
+              />
             ))}
           </View>
-        </View>
+        </Section>
 
-        <View style={styles.section}>
-          <Text style={styles.label}>Session length (minutes)</Text>
-          <View style={styles.row}>
-            {SESSION_MINUTES_OPTIONS.map((m) => (
-              <Pressable
-                key={m}
-                onPress={() => updateProfile({ sessionMinutes: m })}
-                style={[styles.chip, profile.sessionMinutes === m && styles.chipActive]}>
-                <Text
-                  style={[
-                    styles.chipText,
-                    profile.sessionMinutes === m && styles.chipTextActive,
-                  ]}>
-                  {m}
-                </Text>
-              </Pressable>
+        {/* Session length */}
+        <Section label="Session length (minutes)">
+          <View className="flex-row gap-2">
+            {SESSION_MINUTES_OPTIONS.map((mins) => (
+              <Chip
+                key={mins}
+                label={String(mins)}
+                active={profile.sessionMinutes === mins}
+                onPress={() => updateProfile({ sessionMinutes: mins })}
+                fullWidth
+              />
             ))}
           </View>
-        </View>
+        </Section>
 
-        <View style={styles.section}>
-          <Text style={styles.label}>Body metrics (optional)</Text>
-          <View style={styles.metricRow}>
-            <View style={styles.metricCol}>
-              <Text style={styles.metricLabel}>Height (cm)</Text>
+        {/* Body metrics */}
+        <Section label="Body metrics">
+          <View className="flex-row gap-3">
+            <View className="flex-1 gap-1.5">
+              <Text className="text-ink-faint text-[10px] font-semibold uppercase tracking-wider">
+                Height (cm)
+              </Text>
               <TextInput
-                style={styles.metricInput}
+                className="h-12 px-4 rounded-xl bg-bg-card border border-border-subtle text-ink text-base font-semibold"
+                keyboardType="numeric"
+                placeholder="—"
+                placeholderTextColor="#4b5c70"
                 value={profile.heightCm?.toString() ?? ''}
                 onChangeText={(t) => {
                   const n = parseInt(t, 10);
                   updateProfile({ heightCm: Number.isFinite(n) ? n : undefined });
                 }}
-                keyboardType="numeric"
-                placeholder="—"
-                placeholderTextColor="#566"
               />
             </View>
-            <View style={styles.metricCol}>
-              <Text style={styles.metricLabel}>Weight (kg)</Text>
+            <View className="flex-1 gap-1.5">
+              <Text className="text-ink-faint text-[10px] font-semibold uppercase tracking-wider">
+                Weight (kg)
+              </Text>
               <TextInput
-                style={styles.metricInput}
+                className="h-12 px-4 rounded-xl bg-bg-card border border-border-subtle text-ink text-base font-semibold"
+                keyboardType="numeric"
+                placeholder="—"
+                placeholderTextColor="#4b5c70"
                 value={profile.weightKg?.toString() ?? ''}
                 onChangeText={(t) => {
                   const n = parseFloat(t);
                   updateProfile({ weightKg: Number.isFinite(n) ? n : undefined });
                 }}
-                keyboardType="numeric"
-                placeholder="—"
-                placeholderTextColor="#566"
               />
             </View>
           </View>
-        </View>
+        </Section>
 
-        <View style={styles.section}>
-          <View style={styles.notifHeader}>
-            <Text style={styles.label}>Workout reminders</Text>
-            <Switch
-              value={notificationSettings.enabled}
-              onValueChange={handleToggle}
+        {/* Workout reminders */}
+        <View className="mt-6">
+          <View className="flex-row items-center justify-between mb-3">
+            <Text className="text-ink-dim text-[11px] font-semibold uppercase tracking-[0.2em]">
+              Workout reminders
+            </Text>
+            <Pressable
+              onPress={handleToggleReminders}
               disabled={savingNotif}
-              trackColor={{ false: '#1a2a40', true: '#0a7ea4' }}
-            />
+              className={`w-12 h-7 rounded-full p-1 ${
+                notificationSettings.enabled ? 'bg-teal-end' : 'bg-border-subtle'
+              }`}>
+              <View
+                className={`w-5 h-5 rounded-full bg-white ${
+                  notificationSettings.enabled ? 'ml-auto' : ''
+                }`}
+              />
+            </Pressable>
           </View>
-          <Text style={styles.helperText}>
-            Local notification before your usual workout time. Skips rest days. Best on
-            iOS/Android — web support is flaky.
-          </Text>
 
-          <Text style={styles.subLabel}>Workout time</Text>
-          <View style={styles.row}>
-            {HOUR_OPTIONS.map((h) => (
-              <Pressable
-                key={h}
-                onPress={() => updateNotificationSettings({ hour: h })}
-                style={[
-                  styles.chip,
-                  notificationSettings.hour === h && styles.chipActive,
-                ]}>
-                <Text
-                  style={[
-                    styles.chipText,
-                    notificationSettings.hour === h && styles.chipTextActive,
-                  ]}>
-                  {formatTime(h, 0)}
+          {notificationSettings.enabled && (
+            <View className="bg-bg-card border border-border-subtle/50 rounded-2xl p-4 gap-4">
+              <Text className="text-ink-dim text-xs">
+                Get a notification before your scheduled workout. Best on iOS/Android.
+              </Text>
+
+              <View>
+                <Text className="text-ink-faint text-[10px] font-semibold uppercase tracking-wider mb-2">
+                  Reminder time
                 </Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <Text style={styles.subLabel}>Notify how early</Text>
-          <View style={styles.row}>
-            {LEAD_OPTIONS.map((m) => (
-              <Pressable
-                key={m}
-                onPress={() => updateNotificationSettings({ leadMinutes: m })}
-                style={[
-                  styles.chip,
-                  notificationSettings.leadMinutes === m && styles.chipActive,
-                ]}>
-                <Text
-                  style={[
-                    styles.chipText,
-                    notificationSettings.leadMinutes === m && styles.chipTextActive,
-                  ]}>
-                  {m} min
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <Pressable style={styles.testBtn} onPress={handleTest}>
-            <Text style={styles.testBtnText}>Send test notification (10s)</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.label}>Account</Text>
-          {user ? (
-            <>
-              <View style={styles.integrationRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.integrationName}>Signed in</Text>
-                  <Text style={styles.integrationStatus} numberOfLines={1}>
-                    {user.email ?? user.id}
-                  </Text>
+                <View className="flex-row flex-wrap gap-2">
+                  {HOUR_OPTIONS.map((h) => (
+                    <Chip
+                      key={h}
+                      label={formatTime(h, 0)}
+                      active={notificationSettings.hour === h}
+                      onPress={() => updateNotificationSettings({ hour: h })}
+                      small
+                    />
+                  ))}
                 </View>
-                <Pressable onPress={handleSignOut}>
-                  <Text style={styles.signOutText}>Sign out</Text>
-                </Pressable>
               </View>
-              <Text style={styles.helperText}>
-                Cloud sync of plans + logs lands in the next update. For now, signing in
-                only validates the account.
-              </Text>
-            </>
-          ) : (
-            <>
-              <View style={styles.integrationRow}>
-                <Text style={styles.integrationName}>Not signed in</Text>
-                <Pressable
-                  style={styles.smallBtn}
-                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  onPress={() => router.push('/auth' as any)}>
-                  <Text style={styles.smallBtnText}>Sign in</Text>
-                </Pressable>
+
+              <View>
+                <Text className="text-ink-faint text-[10px] font-semibold uppercase tracking-wider mb-2">
+                  Notify me (mins before)
+                </Text>
+                <View className="flex-row gap-2">
+                  {LEAD_OPTIONS.map((m) => (
+                    <Chip
+                      key={m}
+                      label={String(m)}
+                      active={notificationSettings.leadMinutes === m}
+                      onPress={() => updateNotificationSettings({ leadMinutes: m })}
+                      small
+                    />
+                  ))}
+                </View>
               </View>
-              <Text style={styles.helperText}>
-                The app works fully offline without an account. Sign in to enable cloud
-                sync and cross-device access (coming soon).
-              </Text>
-            </>
+
+              <OutlineButton
+                label="Send test notification (10s)"
+                leftIcon={<Bell color="#9ab3c7" size={14} />}
+                onPress={handleTest}
+              />
+            </View>
           )}
-
-          <View style={styles.integrationRow}>
-            <Text style={styles.integrationName}>Google Calendar</Text>
-            <Text style={styles.integrationStatus}>Not connected</Text>
-          </View>
         </View>
-
-        <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#0b1220' },
-  scroll: { padding: 24 },
-  h1: { color: '#fff', fontSize: 28, fontWeight: '700' },
-  sub: { color: '#9ab', fontSize: 14, marginTop: 4, marginBottom: 16, lineHeight: 20 },
-  section: { marginTop: 20 },
-  label: { color: '#fff', fontSize: 14, fontWeight: '600', marginBottom: 8 },
-  row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  chip: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    backgroundColor: '#1a2a40',
-  },
-  chipActive: { backgroundColor: '#0a7ea4' },
-  chipText: { color: '#9ab', fontWeight: '600', textTransform: 'capitalize' },
-  chipTextActive: { color: '#fff' },
-  metricRow: { flexDirection: 'row', gap: 12 },
-  metricCol: { flex: 1 },
-  metricLabel: { color: '#9ab', fontSize: 12, marginBottom: 4 },
-  metricInput: {
-    backgroundColor: '#1a2a40',
-    color: '#fff',
-    padding: 12,
-    borderRadius: 8,
-    fontSize: 16,
-  },
-  integrationRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1a2a40',
-  },
-  integrationName: { color: '#fff', fontSize: 14, fontWeight: '500' },
-  integrationStatus: { color: '#9ab', fontSize: 13 },
-  notifHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  helperText: { color: '#778', fontSize: 12, marginBottom: 12, lineHeight: 18 },
-  subLabel: { color: '#9ab', fontSize: 12, marginTop: 12, marginBottom: 6, letterSpacing: 0.5 },
-  testBtn: {
-    marginTop: 16,
-    paddingVertical: 12,
-    borderRadius: 10,
-    backgroundColor: '#1a2a40',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#2a3a55',
-  },
-  testBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  smallBtn: {
-    backgroundColor: '#0a7ea4',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-  },
-  smallBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  signOutText: { color: '#a66', fontSize: 13, fontWeight: '600' },
-});
+function Section({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <View className="mt-6">
+      <Text className="text-ink-dim text-[11px] font-semibold uppercase tracking-[0.2em] mb-3">
+        {label}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+interface ChipProps {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  fullWidth?: boolean;
+  capitalize?: boolean;
+  small?: boolean;
+}
+
+function Chip({ label, active, onPress, fullWidth, capitalize, small }: ChipProps) {
+  const py = small ? 'py-2' : 'py-2.5';
+  const px = small ? 'px-3' : 'px-4';
+  const textSize = small ? 'text-xs' : 'text-sm';
+  const wrapperClass = fullWidth ? 'flex-1' : '';
+
+  return (
+    <Pressable onPress={onPress} className={wrapperClass}>
+      {active ? (
+        <LinearGradient
+          colors={['#0a7ea4', '#0fb6e0']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          className={`${py} ${fullWidth ? '' : px} rounded-full items-center`}>
+          <Text
+            className={`text-white ${textSize} font-semibold ${capitalize ? 'capitalize' : ''}`}>
+            {label}
+          </Text>
+        </LinearGradient>
+      ) : (
+        <View
+          className={`${py} ${fullWidth ? '' : px} rounded-full items-center bg-bg-card border border-border-subtle/50`}>
+          <Text
+            className={`text-ink-muted ${textSize} font-semibold ${capitalize ? 'capitalize' : ''}`}>
+            {label}
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}

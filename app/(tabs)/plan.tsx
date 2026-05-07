@@ -1,17 +1,11 @@
 import React, { useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  Pressable,
-  TextInput,
-  Alert,
-  ActivityIndicator,
-} from 'react-native';
+import { Alert, ScrollView, Text, TextInput, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Sparkles, X, Clock, Dumbbell, Moon, ChevronRight } from 'lucide-react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import { BodyDiagram } from '@/src/components/BodyDiagram';
+import { GradientButton } from '@/src/components/GradientButton';
 import { generatePlan } from '@/src/ai/generatePlan';
 import { useAppState } from '@/src/state/AppState';
 import type { MuscleGroup } from '@/src/types/plan';
@@ -46,7 +40,6 @@ export default function PlanScreen() {
         notes: notes.trim() || undefined,
       });
       await setPlan(result);
-      // Clear the inputs after a successful save.
       setSelected([]);
       setNotes('');
     } catch (err) {
@@ -66,174 +59,193 @@ export default function PlanScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.h1}>Build a plan</Text>
-        <Text style={styles.sub}>Tap the muscles you want to train.</Text>
+    <SafeAreaView className="flex-1 bg-bg" edges={['top']}>
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
+        {/* Header */}
+        <Text className="text-ink text-5xl font-extrabold tracking-tight">Build a plan</Text>
+        <Text className="text-ink-muted text-base font-medium mt-1 mb-6">
+          Tap the muscles you want to train
+        </Text>
 
-        <BodyDiagram selected={selected} onToggle={toggleMuscle} />
+        {/* Body diagram card */}
+        <View className="bg-bg-card border border-border-subtle/50 rounded-3xl p-4">
+          <BodyDiagram selected={selected} onToggle={toggleMuscle} />
 
-        <View style={styles.section}>
-          <Text style={styles.h2}>Timeframe</Text>
-          <View style={styles.timeframeRow}>
-            {TIMEFRAME_OPTIONS.map((w) => (
-              <Pressable
-                key={w}
-                onPress={() => setWeeks(w)}
-                style={[styles.timeChip, weeks === w && styles.timeChipActive]}>
-                <Text style={[styles.timeChipText, weeks === w && styles.timeChipTextActive]}>
-                  {w} weeks
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          {selected.length > 0 && (
+            <View className="flex-row flex-wrap gap-2 pt-4 border-t border-border-subtle/50 mt-4">
+              {selected.map((muscle) => (
+                <Pressable key={muscle} onPress={() => toggleMuscle(muscle)}>
+                  <LinearGradient
+                    colors={['#0a7ea4', '#0fb6e0']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full">
+                    <Text className="text-white text-xs font-semibold capitalize">
+                      {muscle}
+                    </Text>
+                    <X color="#fff" size={12} />
+                  </LinearGradient>
+                </Pressable>
+              ))}
+            </View>
+          )}
         </View>
 
-        <View style={styles.section}>
-          <Text style={styles.h2}>Notes (optional)</Text>
-          <TextInput
-            style={styles.textInput}
-            placeholder="e.g. bad knees, no squats; only 30 min sessions"
-            placeholderTextColor="#888"
-            value={notes}
-            onChangeText={setNotes}
-            multiline
+        {/* Timeframe */}
+        <Text className="text-ink-dim text-[11px] font-semibold uppercase tracking-[0.2em] mt-6 mb-3">
+          Timeframe
+        </Text>
+        <View className="flex-row gap-2">
+          {TIMEFRAME_OPTIONS.map((w) => {
+            const active = weeks === w;
+            return (
+              <Pressable key={w} onPress={() => setWeeks(w)} className="flex-1">
+                {active ? (
+                  <LinearGradient
+                    colors={['#0a7ea4', '#0fb6e0']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    className="py-2.5 rounded-full items-center">
+                    <Text className="text-white text-sm font-semibold">{w} weeks</Text>
+                  </LinearGradient>
+                ) : (
+                  <View className="py-2.5 rounded-full items-center bg-bg-card border border-border-subtle/50">
+                    <Text className="text-ink-muted text-sm font-semibold">{w} weeks</Text>
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Notes */}
+        <Text className="text-ink-dim text-[11px] font-semibold uppercase tracking-[0.2em] mt-6 mb-3">
+          Notes (optional)
+        </Text>
+        <TextInput
+          className="bg-bg-card border border-border-subtle/50 rounded-2xl px-4 py-3 text-ink text-sm min-h-[80px]"
+          placeholder="e.g. bad knees, no squats; only 30 min sessions"
+          placeholderTextColor="#6b7d92"
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+          textAlignVertical="top"
+        />
+
+        {/* Generate CTA */}
+        <View className="mt-6">
+          <GradientButton
+            label={plan ? 'Generate new plan' : 'Generate plan'}
+            loading={loading}
+            loadingLabel="Building plan…"
+            leftIcon={!loading ? <Sparkles color="#fff" size={18} /> : undefined}
+            onPress={handleGenerate}
           />
         </View>
 
-        <Pressable
-          style={[styles.generateBtn, loading && styles.generateBtnDisabled]}
-          onPress={handleGenerate}
-          disabled={loading}>
-          {loading ? (
-            <View style={styles.btnRow}>
-              <ActivityIndicator color="#fff" />
-              <Text style={styles.generateBtnText}>  Building plan…</Text>
-            </View>
-          ) : (
-            <Text style={styles.generateBtnText}>
-              {plan ? 'Generate new plan' : 'Generate plan'}
-            </Text>
-          )}
-        </Pressable>
-
+        {/* Clear plan */}
         {plan && (
-          <Pressable style={styles.clearBtn} onPress={handleClear}>
-            <Text style={styles.clearBtnText}>Clear current plan</Text>
+          <Pressable onPress={handleClear} className="mt-3 py-2 items-center">
+            <Text className="text-danger text-xs font-medium">Clear current plan</Text>
           </Pressable>
         )}
 
+        {/* Error */}
         {error && (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorTitle}>Couldn't generate plan</Text>
-            <Text style={styles.errorMsg}>{error}</Text>
+          <View className="mt-4 rounded-2xl border border-danger/40 bg-danger/10 p-4">
+            <Text className="text-danger font-bold mb-1">Couldn't generate plan</Text>
+            <Text className="text-danger/90 text-xs leading-5">{error}</Text>
           </View>
         )}
 
+        {/* Result */}
         {plan && (
-          <View style={styles.resultBox}>
-            <Text style={styles.resultTitle}>Your week ({plan.weeklyTemplate.length} workouts)</Text>
-            {plan.rationale ? <Text style={styles.rationale}>{plan.rationale}</Text> : null}
-
-            {plan.weeklyTemplate.map((w) => (
-              <View key={w.id} style={styles.workoutCard}>
-                <View style={styles.workoutHeader}>
-                  <Text style={styles.workoutTitle}>{w.title}</Text>
-                  <Text style={styles.workoutMeta}>~{w.estimatedMinutes} min</Text>
+          <View className="mt-8 gap-4">
+            {/* Result header */}
+            <View className="bg-bg-card border border-border-subtle/50 rounded-2xl p-5 gap-3">
+              <View className="flex-row items-center justify-between">
+                <Text className="text-ink text-xl font-extrabold">
+                  Your week ({plan.weeklyTemplate.length} workouts)
+                </Text>
+                <View className="flex-row items-center gap-1.5 px-2.5 py-1 rounded-full bg-ai-start/20 border border-ai-start/40">
+                  <Sparkles color="#a78bfa" size={12} />
+                  <Text className="text-ai-end text-[10px] font-semibold uppercase tracking-wider">
+                    AI
+                  </Text>
                 </View>
-                {w.exercises.length === 0 ? (
-                  <Text style={styles.restText}>Rest day</Text>
-                ) : (
-                  w.exercises.map((e) => (
-                    <View key={e.id} style={styles.exerciseRow}>
-                      <Text style={styles.exerciseName}>{e.name}</Text>
-                      <Text style={styles.exerciseMeta}>
-                        {e.sets} × {e.reps} · {e.restSeconds}s rest
-                      </Text>
-                    </View>
-                  ))
-                )}
               </View>
-            ))}
+              {plan.rationale ? (
+                <Text className="text-ink-dim text-sm italic leading-5">{plan.rationale}</Text>
+              ) : null}
+            </View>
+
+            {/* Workout cards */}
+            {plan.weeklyTemplate.map((w, i) => {
+              const isRest = w.exercises.length === 0;
+              const day = new Date();
+              day.setDate(day.getDate() + i);
+              const dayLabel = day.toLocaleDateString(undefined, { weekday: 'long' });
+
+              if (isRest) {
+                return (
+                  <View
+                    key={w.id}
+                    className="rounded-2xl border border-border-subtle/50 bg-bg-card/60 p-4 flex-row items-center gap-3">
+                    <View className="w-10 h-10 rounded-xl bg-bg-elevated items-center justify-center">
+                      <Moon color="#6b7d92" size={20} />
+                    </View>
+                    <View>
+                      <Text className="text-ink-dim text-[11px] font-semibold uppercase tracking-[0.2em]">
+                        {dayLabel}
+                      </Text>
+                      <Text className="text-ink-muted text-lg font-bold">Rest Day 😴</Text>
+                    </View>
+                  </View>
+                );
+              }
+
+              return (
+                <View
+                  key={w.id}
+                  className="rounded-2xl border border-border-subtle/50 bg-bg-card p-4 gap-3">
+                  <View className="flex-row items-center justify-between">
+                    <View>
+                      <Text className="text-ink-dim text-[11px] font-semibold uppercase tracking-[0.2em]">
+                        {dayLabel}
+                      </Text>
+                      <Text className="text-ink text-lg font-bold">{w.title}</Text>
+                    </View>
+                    <View className="flex-row items-center gap-1.5">
+                      <Clock color="#9ab3c7" size={14} />
+                      <Text className="text-ink-muted text-sm">~{w.estimatedMinutes} min</Text>
+                    </View>
+                  </View>
+
+                  <View className="gap-1">
+                    {w.exercises.map((e, exIdx) => (
+                      <View
+                        key={e.id}
+                        className={`flex-row items-center justify-between py-2 ${
+                          exIdx > 0 ? 'border-t border-border-subtle/30' : ''
+                        }`}>
+                        <View className="flex-row items-center gap-2 flex-1">
+                          <Dumbbell color="#6b7d92" size={14} />
+                          <Text className="text-ink-muted text-sm font-medium" numberOfLines={1}>
+                            {e.name}
+                          </Text>
+                        </View>
+                        <Text className="text-ink-dim text-xs font-semibold">
+                          {e.sets} × {e.reps}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              );
+            })}
           </View>
         )}
-
-        <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#0b1220' },
-  scroll: { padding: 16 },
-  h1: { fontSize: 28, fontWeight: '700', color: '#fff' },
-  sub: { fontSize: 14, color: '#9ab', marginTop: 4, marginBottom: 8 },
-  h2: { fontSize: 16, fontWeight: '600', color: '#fff', marginBottom: 8 },
-  section: { marginTop: 16 },
-  timeframeRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  timeChip: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    backgroundColor: '#1a2a40',
-  },
-  timeChipActive: { backgroundColor: '#0a7ea4' },
-  timeChipText: { color: '#9ab', fontWeight: '600' },
-  timeChipTextActive: { color: '#fff' },
-  textInput: {
-    backgroundColor: '#1a2a40',
-    color: '#fff',
-    padding: 12,
-    borderRadius: 8,
-    minHeight: 60,
-    textAlignVertical: 'top',
-  },
-  generateBtn: {
-    marginTop: 24,
-    backgroundColor: '#0a7ea4',
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  generateBtnDisabled: { opacity: 0.6 },
-  btnRow: { flexDirection: 'row', alignItems: 'center' },
-  generateBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  clearBtn: {
-    marginTop: 10,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  clearBtnText: { color: '#a66', fontSize: 13, fontWeight: '500' },
-  errorBox: {
-    marginTop: 16,
-    backgroundColor: '#3a1818',
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#a33',
-  },
-  errorTitle: { color: '#ffb3b3', fontWeight: '700', marginBottom: 4 },
-  errorMsg: { color: '#ffd6d6', fontSize: 13, lineHeight: 18 },
-  resultBox: { marginTop: 24 },
-  resultTitle: { color: '#fff', fontSize: 18, fontWeight: '700', marginBottom: 4 },
-  rationale: { color: '#9ab', fontSize: 13, marginBottom: 12, lineHeight: 18, fontStyle: 'italic' },
-  workoutCard: {
-    backgroundColor: '#1a2a40',
-    padding: 14,
-    borderRadius: 12,
-    marginTop: 10,
-  },
-  workoutHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  workoutTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  workoutMeta: { color: '#9ab', fontSize: 12 },
-  restText: { color: '#5cd87b', fontSize: 14, fontStyle: 'italic' },
-  exerciseRow: { paddingVertical: 4 },
-  exerciseName: { color: '#fff', fontSize: 14 },
-  exerciseMeta: { color: '#9ab', fontSize: 12, marginTop: 2 },
-});
