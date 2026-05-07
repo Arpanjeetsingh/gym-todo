@@ -19,6 +19,7 @@
     "node_modules",
     "V0_Files",
     "dist",
-    ".expo"
+    ".expo",
+    "supabase/functions"
   ]
 }

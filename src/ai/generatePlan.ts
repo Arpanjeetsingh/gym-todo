@@ -1,14 +1,18 @@
-// Plan generation via Gemini.
+// Plan generation.
 //
-// SECURITY TODO: This call currently runs on the client because the key is
-// exposed via EXPO_PUBLIC_GEMINI_API_KEY. That's fine for personal dev (the
-// key only lives in your dev-server bundle), but BEFORE building a release
-// binary, move this to a Supabase Edge Function and drop the EXPO_PUBLIC_
-// prefix from the env var.
+// Two modes, controlled by EXPO_PUBLIC_USE_BACKEND_AI:
+//   true  → call the ai-plan Edge Function (key stays server-side)
+//   false → call Gemini directly from the client (dev only — key in bundle)
+//
+// Production should set USE_BACKEND_AI=true. The direct path is kept for
+// local dev convenience while the Edge Function isn't deployed.
 
 import { GoogleGenAI } from '@google/genai';
 
 import type { MuscleGroup, PlanGoal, UserProfile, Workout, Exercise } from '../types/plan';
+import { invokeAiPlan, USE_BACKEND_AI, type BackendPlanResponse } from './aiClient';
+
+// ─── Direct (dev) path: prompt + key live in client ──────────────────────
 
 const SYSTEM_PROMPT = `You are a strength coach designing a workout plan for someone with ADHD.
 
@@ -42,52 +46,28 @@ Output schema:
   "rationale": "1-2 sentences on why this split works for the goal."
 }`;
 
-interface GeminiPlanResponse {
-  weeklyTemplate: Array<{
-    title: string;
-    estimatedMinutes: number;
-    exercises: Array<{
-      name: string;
-      muscles: MuscleGroup[];
-      sets: number;
-      reps: string;
-      restSeconds: number;
-      weightKg?: number;
-      notes?: string;
-    }>;
-  }>;
-  rationale: string;
-}
-
-export interface GeneratedPlan {
-  weeklyTemplate: Workout[];
-  rationale: string;
-}
-
-function getApiKey(): string {
+function getDirectApiKey(): string {
   const key = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
   if (!key) {
     throw new Error(
-      'EXPO_PUBLIC_GEMINI_API_KEY is missing. Add it to .env and restart the dev server.'
+      'EXPO_PUBLIC_GEMINI_API_KEY is missing. Either deploy the ai-plan Edge Function and set EXPO_PUBLIC_USE_BACKEND_AI=true, or add the Gemini key for direct calls.'
     );
   }
   return key;
 }
 
 function makeId(): string {
-  // crypto.randomUUID is available in modern RN/web; fallback for older envs.
   if (typeof globalThis.crypto?.randomUUID === 'function') {
     return globalThis.crypto.randomUUID();
   }
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export async function generatePlan(
+async function generatePlanDirect(
   profile: UserProfile,
   goal: PlanGoal
-): Promise<GeneratedPlan> {
-  const ai = new GoogleGenAI({ apiKey: getApiKey() });
-
+): Promise<BackendPlanResponse> {
+  const ai = new GoogleGenAI({ apiKey: getDirectApiKey() });
   const userPrompt = `User profile and goal:\n${JSON.stringify({ profile, goal }, null, 2)}`;
 
   const response = await ai.models.generateContent({
@@ -95,16 +75,13 @@ export async function generatePlan(
     contents: [
       { role: 'user', parts: [{ text: SYSTEM_PROMPT + '\n\n' + userPrompt }] },
     ],
-    config: {
-      responseMimeType: 'application/json',
-      temperature: 0.4,
-    },
+    config: { responseMimeType: 'application/json', temperature: 0.4 },
   });
 
   const text = response.text;
   if (!text) throw new Error('Gemini returned empty response.');
 
-  let parsed: GeminiPlanResponse;
+  let parsed: BackendPlanResponse;
   try {
     parsed = JSON.parse(text);
   } catch (err) {
@@ -112,20 +89,36 @@ export async function generatePlan(
       `Could not parse plan JSON: ${(err as Error).message}\n\nRaw output:\n${text.slice(0, 500)}`
     );
   }
-
   if (!Array.isArray(parsed.weeklyTemplate)) {
     throw new Error('Gemini response missing weeklyTemplate array.');
   }
+  return parsed;
+}
+
+// ─── Public API ──────────────────────────────────────────────────────────
+
+export interface GeneratedPlan {
+  weeklyTemplate: Workout[];
+  rationale: string;
+}
+
+export async function generatePlan(
+  profile: UserProfile,
+  goal: PlanGoal
+): Promise<GeneratedPlan> {
+  const raw = USE_BACKEND_AI
+    ? await invokeAiPlan({ mode: 'generate', payload: { profile, goal } })
+    : await generatePlanDirect(profile, goal);
 
   // Wrap each workout with client-generated metadata.
   const today = new Date();
-  const weeklyTemplate: Workout[] = parsed.weeklyTemplate.map((w, idx) => {
+  const weeklyTemplate: Workout[] = raw.weeklyTemplate.map((w, idx) => {
     const date = new Date(today);
     date.setDate(today.getDate() + idx);
     const exercises: Exercise[] = (w.exercises ?? []).map((e) => ({
       id: makeId(),
       name: e.name,
-      muscles: e.muscles,
+      muscles: e.muscles as MuscleGroup[],
       sets: e.sets,
       reps: e.reps,
       restSeconds: e.restSeconds,
@@ -141,8 +134,5 @@ export async function generatePlan(
     };
   });
 
-  return {
-    weeklyTemplate,
-    rationale: parsed.rationale ?? '',
-  };
+  return { weeklyTemplate, rationale: raw.rationale ?? '' };
 }

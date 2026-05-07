@@ -1,21 +1,23 @@
-// Adaptive replan: Gemini reads what the user actually did vs what was planned,
-// and rewrites the weekly template to fit reality. This is the differentiator —
-// most fitness apps assume you'll be disciplined; this one assumes you won't be
-// and adapts.
+// Adaptive replan: server (or client) reads what the user actually did and
+// rewrites the weekly template to match real behavior.
 //
-// Same security caveat as generatePlan.ts: client-side EXPO_PUBLIC_ key is
-// dev-only. Move to a backend proxy before any release build.
+// Same dual-mode shape as generatePlan: backend Edge Function vs direct call,
+// controlled by EXPO_PUBLIC_USE_BACKEND_AI.
 
 import { GoogleGenAI } from '@google/genai';
 
 import type {
   Exercise,
+  MuscleGroup,
   SetLog,
   UserProfile,
   Workout,
   WorkoutLog,
 } from '../types/plan';
+import { invokeAiPlan, USE_BACKEND_AI, type BackendPlanResponse } from './aiClient';
 import type { GeneratedPlan } from './generatePlan';
+
+// ─── Direct (dev) path ───────────────────────────────────────────────────
 
 const SYSTEM_PROMPT = `You are a strength coach revising a workout plan based on the user's REAL behavior over the past week or two. The user has ADHD and struggles with consistency.
 
@@ -43,28 +45,11 @@ Output schema:
   "rationale": "1-3 sentences explaining what changed and why."
 }`;
 
-interface GeminiPlanResponse {
-  weeklyTemplate: Array<{
-    title: string;
-    estimatedMinutes: number;
-    exercises: Array<{
-      name: string;
-      muscles: Exercise['muscles'];
-      sets: number;
-      reps: string;
-      restSeconds: number;
-      weightKg?: number;
-      notes?: string;
-    }>;
-  }>;
-  rationale: string;
-}
-
-function getApiKey(): string {
+function getDirectApiKey(): string {
   const key = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
   if (!key) {
     throw new Error(
-      'EXPO_PUBLIC_GEMINI_API_KEY is missing. Add it to .env and restart the dev server.'
+      'EXPO_PUBLIC_GEMINI_API_KEY is missing. Either deploy the ai-plan Edge Function and set EXPO_PUBLIC_USE_BACKEND_AI=true, or add the Gemini key for direct calls.'
     );
   }
   return key;
@@ -79,15 +64,13 @@ function makeId(): string {
 
 /**
  * Build a compact behavior summary for the AI to reason over.
- * We don't dump raw logs — we summarize "for each planned workout: did they
- * show up? finish? how many sets did they actually log vs planned?"
+ * (Used in BOTH paths — sent to the Edge Function or built in-place for direct call.)
  */
 function summarizeBehavior(
   plan: GeneratedPlan,
   workoutLogs: WorkoutLog[],
   setLogs: SetLog[]
-): string {
-  // Group set logs by workoutId for fast lookup
+): unknown {
   const setsByWorkout = new Map<string, SetLog[]>();
   for (const s of setLogs) {
     const arr = setsByWorkout.get(s.workoutId) ?? [];
@@ -96,11 +79,9 @@ function summarizeBehavior(
   }
 
   const workoutLogByWorkoutId = new Map<string, WorkoutLog>();
-  for (const w of workoutLogs) {
-    workoutLogByWorkoutId.set(w.workoutId, w);
-  }
+  for (const w of workoutLogs) workoutLogByWorkoutId.set(w.workoutId, w);
 
-  const summary: Array<Record<string, unknown>> = plan.weeklyTemplate.map((w) => {
+  return plan.weeklyTemplate.map((w) => {
     const log = workoutLogByWorkoutId.get(w.id);
     const plannedSets = w.exercises.reduce((sum, e) => sum + e.sets, 0);
     const workoutSetLogs = setsByWorkout.get(w.id) ?? [];
@@ -136,24 +117,15 @@ function summarizeBehavior(
       exerciseCoverage,
     };
   });
-
-  return JSON.stringify(summary, null, 2);
 }
 
-export async function adaptPlan(
+async function adaptPlanDirect(
   profile: UserProfile,
   currentPlan: GeneratedPlan,
   workoutLogs: WorkoutLog[],
   setLogs: SetLog[]
-): Promise<GeneratedPlan> {
-  if (workoutLogs.length === 0 && setLogs.length === 0) {
-    throw new Error(
-      "No activity logged yet — there's nothing for the AI to adapt to. Try the plan as-is for a few days first."
-    );
-  }
-
-  const ai = new GoogleGenAI({ apiKey: getApiKey() });
-
+): Promise<BackendPlanResponse> {
+  const ai = new GoogleGenAI({ apiKey: getDirectApiKey() });
   const behaviorSummary = summarizeBehavior(currentPlan, workoutLogs, setLogs);
 
   const userPrompt = `User profile:
@@ -179,21 +151,18 @@ ${JSON.stringify(
 )}
 
 What actually happened (per planned workout):
-${behaviorSummary}`;
+${JSON.stringify(behaviorSummary, null, 2)}`;
 
   const response = await ai.models.generateContent({
     model: 'gemini-2.5-flash',
     contents: [{ role: 'user', parts: [{ text: SYSTEM_PROMPT + '\n\n' + userPrompt }] }],
-    config: {
-      responseMimeType: 'application/json',
-      temperature: 0.4,
-    },
+    config: { responseMimeType: 'application/json', temperature: 0.4 },
   });
 
   const text = response.text;
   if (!text) throw new Error('Gemini returned empty response.');
 
-  let parsed: GeminiPlanResponse;
+  let parsed: BackendPlanResponse;
   try {
     parsed = JSON.parse(text);
   } catch (err) {
@@ -201,22 +170,62 @@ ${behaviorSummary}`;
       `Could not parse plan JSON: ${(err as Error).message}\n\nRaw output:\n${text.slice(0, 500)}`
     );
   }
-
   if (!Array.isArray(parsed.weeklyTemplate)) {
     throw new Error('Gemini response missing weeklyTemplate array.');
   }
+  return parsed;
+}
 
-  // Wrap with client-generated metadata. New IDs for new workouts/exercises so
-  // they don't collide with old logs (logs reference old IDs and that's fine —
-  // they live as history).
+// ─── Public API ──────────────────────────────────────────────────────────
+
+export async function adaptPlan(
+  profile: UserProfile,
+  currentPlan: GeneratedPlan,
+  workoutLogs: WorkoutLog[],
+  setLogs: SetLog[]
+): Promise<GeneratedPlan> {
+  if (workoutLogs.length === 0 && setLogs.length === 0) {
+    throw new Error(
+      "No activity logged yet — there's nothing for the AI to adapt to. Try the plan as-is for a few days first."
+    );
+  }
+
+  let raw: BackendPlanResponse;
+  if (USE_BACKEND_AI) {
+    // Backend handles the prompt; we send a slim payload with the behavior summary.
+    raw = await invokeAiPlan({
+      mode: 'adapt',
+      payload: {
+        profile,
+        currentPlan: {
+          weeklyTemplate: currentPlan.weeklyTemplate.map((w) => ({
+            title: w.title,
+            estimatedMinutes: w.estimatedMinutes,
+            exercises: w.exercises.map((e) => ({
+              name: e.name,
+              sets: e.sets,
+              reps: e.reps,
+              muscles: e.muscles,
+            })),
+          })),
+          rationale: currentPlan.rationale,
+        },
+        behaviorSummary: summarizeBehavior(currentPlan, workoutLogs, setLogs),
+      },
+    });
+  } else {
+    raw = await adaptPlanDirect(profile, currentPlan, workoutLogs, setLogs);
+  }
+
+  // Wrap with new client-generated metadata.
   const today = new Date();
-  const weeklyTemplate: Workout[] = parsed.weeklyTemplate.map((w, idx) => {
+  const weeklyTemplate: Workout[] = raw.weeklyTemplate.map((w, idx) => {
     const date = new Date(today);
     date.setDate(today.getDate() + idx);
     const exercises: Exercise[] = (w.exercises ?? []).map((e) => ({
       id: makeId(),
       name: e.name,
-      muscles: e.muscles,
+      muscles: e.muscles as MuscleGroup[],
       sets: e.sets,
       reps: e.reps,
       restSeconds: e.restSeconds,
@@ -232,8 +241,5 @@ ${behaviorSummary}`;
     };
   });
 
-  return {
-    weeklyTemplate,
-    rationale: parsed.rationale ?? '',
-  };
+  return { weeklyTemplate, rationale: raw.rationale ?? '' };
 }
